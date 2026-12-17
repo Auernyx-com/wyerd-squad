@@ -212,7 +212,7 @@
       <span class="beta">BETA</span>
     </div>
     <h1>Pathfinder</h1>
-    <p class="tagline">Answer a few questions. Get a clear path — who to call, what you qualify for, what to bring, and what to say.</p>
+    <p class="tagline">Answer a few questions. Get a clear path — who to call, what to ask about, what to bring, and what to say.</p>
   </header>
 
   <div class="privacy">
@@ -329,7 +329,7 @@
       <p>Based on your intake. Use this in any meeting, call, or appointment.</p>
     </div>
 
-    <!-- Coverage gap notice — shown when location is outside confirmed coverage -->
+    <!-- Coverage note — shown on every result (AI-written answer, not checked against verified records) -->
     <div id="coverage-gap-block" class="coverage-gap hidden">
       <strong>Coverage Note</strong>
       <span id="coverage-gap-text"></span>
@@ -456,7 +456,7 @@
       <div id="feedback-success-wrap" class="feedback-success hidden">
         <div class="check">✓</div>
         <h3>Contribution received.</h3>
-        <p>What you found is now part of the database. The next veteran who comes through here gets better information because of it.</p>
+        <p>Received. A person reviews every report before anything changes.</p>
         <button class="btn btn-ghost" id="feedback-done" style="margin-top:16px;">Close</button>
       </div>
     </div>
@@ -1767,72 +1767,28 @@ function fmt(text) {
   return escapeHtml(text).replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>');
 }
 
-// ── Coverage gap detection ────────────────────────────────────────────────────
-
-const _COVERAGE_REGIONS = {
-  western_slope: {
-    label: 'Western Slope Colorado',
-    counties: ['mesa', 'delta', 'montrose', 'garfield', 'gunnison', 'ouray', 'san miguel', 'rio blanco', 'moffat', 'grand', 'eagle', 'pitkin'],
-    state: 'CO',
-  },
-  front_range: {
-    label: 'Front Range Colorado (El Paso / Pueblo)',
-    counties: ['el paso', 'teller', 'pueblo', 'fremont', 'custer'],
-    state: 'CO',
-  },
-};
-
-// Independent-audit finding (2026-09-06), round 3, high: getCoverageNote()
-// used to match a veteran-typed county with `county.includes(c)` -- a
-// substring containment check. "Rio Grande" (a real, distinct CO county,
-// genuinely uncovered) contains the Western Slope region's "grand" entry
-// as a literal substring, so a Rio Grande veteran was told they had
-// confirmed local coverage. Fixed by normalizing a trailing "county"/
-// "co."/"co" suffix (same pattern SQUAD's own local_resources.py already
-// uses) and requiring an EXACT match -- "mesa county" still matches
-// "mesa" after suffix-stripping, but "rio grande" no longer spuriously
-// matches "grand".
-function _normalizeCountyForCoverageMatch(raw) {
-  let c = (raw || '').toLowerCase().trim();
-  // Independent-audit finding (2026-09-08, round 6, medium): this only
-  // trimmed leading/trailing whitespace -- it never collapsed repeated/
-  // irregular internal whitespace within a multi-word county name, so a
-  // veteran who typed an extra space in a real, confirmed-covered county
-  // (e.g. "San  Miguel") fell through the exact-match check below and was
-  // shown the "not yet confirmed" coverage-gap disclaimer for a county
-  // that IS covered. Collapsed before suffix-stripping.
-  c = c.replace(/\s+/g, ' ');
-  c = c.replace(/\s+county$/, '').replace(/\s+co\.?$/, '').trim();
-  return c;
-}
-
+// ── Coverage note ────────────────────────────────────────────────────────────
+//
+// Code check 2026-12-16, A1 (high, honesty): this note used to tell veterans
+// their contacts were "verified for {state}", that "statewide data" was
+// "included above", and showed NO note at all for Western Slope counties
+// ("fully covered -- confirmed local data"). None of that was true of the
+// live answer: pathfinder-worker generates it with AI and never reads
+// SQUAD's verified resource shards (KNOWN_GAPS: worker <-> coordinator not
+// connected). The county-matching list that decided "covered" therefore
+// described data the veteran never saw, so it was removed (it is in git
+// history for when the coordinator is wired in). Every result now carries
+// the same honest note. Bring back "verified" wording only once the answer
+// really comes from checked records.
 function getCoverageNote(intakeData) {
-  const state  = (intakeData?.location?.state  || intakeData?.state  || '').toUpperCase().trim();
-  const county = _normalizeCountyForCoverageMatch(intakeData?.location?.county || intakeData?.county || '');
+  const state = (intakeData?.location?.state || intakeData?.state || '').toUpperCase().trim();
+
+  const aiNote = 'The contacts and programs above were written by AI. They have not been checked against Pathfinder\'s verified resource list. Before you rely on a phone number, address, or office, confirm it on the official site (VA.gov, or your state or county veterans service office).';
 
   if (!state) {
-    return 'No location provided. Pathfinder is returning national VA contacts only. For local VSO offices, county-specific housing contacts, and region-specific programs, run again with your state and county.';
+    return `${aiNote} No location was provided, so this answer is national only. For local offices and region-specific programs, run again with your state and county.`;
   }
-
-  // Check deep regional coverage (county-verified)
-  for (const region of Object.values(_COVERAGE_REGIONS)) {
-    if (region.state === state && region.counties.some(c => county === c)) {
-      return null; // Fully covered — confirmed local data
-    }
-  }
-
-  // All 50 states have a statewide shard — primary VAMC + state VSO always available.
-  // Show a lighter note when state is known but county isn't deeply covered.
-  const loc = county ? `${state} — ${county.charAt(0).toUpperCase() + county.slice(1)} County` : state;
-  const deepCoverage = Object.values(_COVERAGE_REGIONS).some(r => r.state === state);
-
-  if (deepCoverage) {
-    // State has regions but this county isn't in one yet
-    return `Pathfinder has confirmed local data for some areas of ${state} but not yet for ${county ? county.charAt(0).toUpperCase() + county.slice(1) + ' County' : 'your county'}. The contacts above include your state VSO and primary VA facility — verified for ${state}. Local office addresses and direct lines may not be confirmed. Report a resource below if you find one.`;
-  }
-
-  // State covered at statewide level only
-  return `Pathfinder has statewide data for ${state} — your state VSO and primary VA Medical Center are included above. Local county-level contacts have not been individually verified yet. Call your county VSO before relying on any specific address or number. If you find a confirmed local resource, report it below.`;
+  return `${aiNote} If you find a confirmed local resource, report it below.`;
 }
 
 function showErrorResult(msg) {

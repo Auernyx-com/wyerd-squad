@@ -1,5 +1,33 @@
 # Changelog
 
+## 2026-12-16 — Code check: honesty fixes (A1, A11)
+
+From the 2026-12-16 three-repo SQUAD code check. Held with pathfinder-worker
+PR #29 until the full sweep is done; everything merges and goes live together.
+
+**Honesty**
+- A1 (high) — the results-page coverage note told veterans their contacts
+  were "verified for {state}" / that "statewide data" was "included above",
+  and showed no note at all for Western Slope and Front Range counties
+  ("confirmed local data"). The live answer is written by AI in
+  pathfinder-worker, which never reads SQUAD's verified records. Every result
+  now shows the same note: the answer was written by AI, not checked against
+  Pathfinder's verified list; confirm numbers and offices on the official
+  site. The county "covered" list was removed with it (in git history for when
+  the worker is connected to the real coordinator).
+- A11 (low) — feedback success said a report "is now part of the database"
+  and helps "the next veteran"; nothing feeds reports back automatically. Now:
+  "Received. A person reviews every report before anything changes." Landing
+  page no longer says it "will not route you toward a program you don't
+  qualify for".
+- Tool tagline: "what you qualify for" -> "what to ask about". Pathfinder
+  points; the VA decides.
+
+**Tests**
+- `tests/coverage-note-county-matching.test.mjs` replaced by
+  `tests/coverage-note-honesty.test.mjs` (note always shown, never claims
+  "verified", plus the A11/tagline wording). 21/21 test files pass.
+
 ## 2026-09-04 to 2026-09-08 — Independent Security & Correctness Audit
 
 A multi-day, multi-round independent audit (fresh-agent cold reads, every finding
